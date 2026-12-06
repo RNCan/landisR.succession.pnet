@@ -1,0 +1,41 @@
+function,category,help_file,title
+pnet_succession_defaults,Standard user API,pnet_succession_defaults.Rd,Inspect or customize historical generic defaults
+pnet_succession_read,Standard user API,pnet_succession.Rd,Read native scenario
+pnet_succession_build,Standard user API,pnet_succession.Rd,Build pointer-free configuration
+pnet_succession_project,Standard user API,pnet_succession.Rd,Get shared landscape
+pnet_succession_extension,Standard user API,pnet_succession.Rd,Build succession extension
+pnet_succession_disturbance,Standard user API,pnet_succession.Rd,Adapt ordered disturbance
+pnet_succession_state,Standard user API,pnet_succession.Rd,Inspect native state
+pnet_succession_update,Standard user API,pnet_succession.Rd,Update configuration or native state
+pnet_read,Compatibility/advanced,pnet_dispatch.Rd,Read and build PnET configurations or autonomous landscapes
+pnet_read_gis,Legacy/import,pnet_read_gis.Rd,Read the tested 8-bit LANDIS-II v7 HEAD74 map subset
+pnet_build,Compatibility/advanced,pnet_dispatch.Rd,Read and build PnET configurations or autonomous landscapes
+pnet_initial_inventory,Legacy/import,pnet_initial_inventory.Rd,Expand LANDIS-II communities into an initial cohort inventory
+pnet_state_template,Diagnostic,pnet_state_template.Rd,Create an explicitly uninitialized PnET physiological sidecar
+pnet_check_alignment,Diagnostic,pnet_check_alignment.Rd,Check alignment between PnET state and the central CSR
+pnet_reference_cohort_index,Diagnostic,pnet_reference_cohort_index.Rd,Match imported cohorts to LANDIS-II v7 PnET 4.0.1 reference CSVs
+pnet_reference_read_csv,Diagnostic,pnet_reference_read_csv.Rd,Read a historical PnET output CSV
+pnet_reference_monthly_oracle,Diagnostic,pnet_reference_monthly_oracle.Rd,Construct a read-only monthly physiological oracle
+pnet_reference_month_index,Diagnostic,pnet_reference_month_index.Rd,Create unambiguous monthly keys from PnET output dates
+pnet_reference_first_observations,Diagnostic,pnet_reference_first_observations.Rd,Extract first observed cohort diagnostics from PnET output
+pnet_reference_compare_monthly,Diagnostic,pnet_reference_compare_monthly.Rd,Compare monthly diagnostics against an exact PnET reference
+pnet_spinup_birth_schedule,Diagnostic,pnet_spinup_birth_schedule.Rd,Schedule historical cohort births during PnET 4.0.1 SpinUp
+pnet_rng_candidate_trace,Diagnostic,pnet_rng_candidate_trace.Rd,Experimental seeded MT19937 candidate for the PnET 4.0.1 replay adapter
+pnet_read_legacy,Legacy/import,pnet_read_legacy.Rd,Read a historical LANDIS-II PnET-Succession 4.0.1 scenario
+pnet_build_legacy,Legacy/import,pnet_build_legacy.Rd,Build a validated PnET-Succession 4.0.1 model configuration
+pnet_read_engine,Compatibility/advanced,pnet_engine.Rd,Autonomous PnET succession engine
+pnet_build_engine,Compatibility/advanced,pnet_engine.Rd,Autonomous PnET succession engine
+pnet_step,Compatibility/advanced,pnet_engine.Rd,Autonomous PnET succession engine
+pnet_state,Compatibility/advanced,pnet_engine.Rd,Autonomous PnET succession engine
+pnet_run,Compatibility/advanced,pnet_engine.Rd,Autonomous PnET succession engine
+pnet_finish,Compatibility/advanced,pnet_engine.Rd,Autonomous PnET succession engine
+pnet_checkpoint,Compatibility/advanced,pnet_checkpoint.Rd,Save and restore a completed PnET succession boundary
+pnet_restore,Compatibility/advanced,pnet_checkpoint.Rd,Save and restore a completed PnET succession boundary
+pnet_core_initialize,Compatibility/advanced,pnet_core.Rd,PnET adapter for the shared LANDIS-R landscape
+pnet_extension,Compatibility/advanced,pnet_core.Rd,PnET adapter for the shared LANDIS-R landscape
+pnet_disturbance,Advanced disturbance,pnet_ordered.Rd,Ordered disturbance adapter for PnET succession
+pnet_ordered_extension,Compatibility/advanced,pnet_ordered.Rd,Ordered disturbance adapter for PnET succession
+pnet_disturbance_cells,Advanced disturbance,pnet_disturbance_cells.Rd,Affected cell extractors for external disturbances
+pnet_update,Compatibility/advanced,pnet_update.Rd,Update future PnET forcing at a succession boundary
+pnet_apply_callbacks,Advanced disturbance,pnet_apply_callbacks.Rd,Apply an explicit ordered PnET disturbance allocation journal
+pnet_native_disturbance,Compatibility/advanced,pnet_native_disturbance.Rd,Use explicit native disturbance requests in PnET succession

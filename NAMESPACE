@@ -1,0 +1,41 @@
+export(pnet_read)
+export(pnet_read_gis)
+export(pnet_build)
+export(pnet_initial_inventory)
+export(pnet_state_template)
+export(pnet_check_alignment)
+export(pnet_reference_cohort_index)
+export(pnet_reference_read_csv)
+export(pnet_reference_monthly_oracle)
+export(pnet_reference_month_index)
+export(pnet_reference_first_observations)
+export(pnet_reference_compare_monthly)
+export(pnet_spinup_birth_schedule)
+
+export(pnet_rng_candidate_trace)
+
+importFrom(Rcpp, evalCpp)
+
+useDynLib(landisR.succession.pnet, .registration = TRUE)
+export(pnet_read_legacy,pnet_build_legacy,pnet_read_engine,pnet_build_engine,pnet_step,pnet_state,pnet_run,pnet_finish,pnet_checkpoint,pnet_restore,pnet_core_initialize,pnet_extension)
+
+export(pnet_disturbance,pnet_ordered_extension)
+
+export(pnet_disturbance_cells)
+
+export(pnet_update)
+
+export(pnet_apply_callbacks)
+
+export(pnet_native_disturbance)
+
+importFrom(stats, setNames)
+
+# Stable succession provider API; older exports retained for compatibility.
+importFrom(landisR,landis_initialize_succession)
+S3method(landis_initialize_succession,pnet_succession_config)
+export(pnet_succession_read,pnet_succession_build,pnet_succession_project)
+export(pnet_succession_extension,pnet_succession_disturbance,pnet_succession_state,pnet_succession_update)
+
+export(pnet_succession_defaults)
+export(pnet_succession_save,pnet_succession_load)

@@ -1,0 +1,9 @@
+#pragma once
+#include "pnet77_inputs.h"
+namespace pnet77 {
+inline std::map<S,std::pair<int,int>> simulate(S dir,S defaults,S bank,S auditfile,S report,S phases,std::function<void(int,uint64_t,int)> progress={}){
+ auto x=read_inputs(dir,defaults);auto d=read(bank);Report inputs(auditfile);audit_inputs(x,d,inputs);for(auto p:inputs.counts)ck(p.second.first==p.second.second,"input audit failed: "+p.first);
+ // Replace effective inputs, not just compare them. The bank still supplies comparison states, calendar checks and ordered Ward neighbors.
+ d.species=x.d.species;d.species_order=x.d.species_order;d.prevent=x.d.prevent;d.eco=x.d.eco;d.soil=x.d.soil;d.climate=x.d.climate;d.site_eco=x.d.site_eco;d.winter_std=x.d.winter_std;
+ Report r(report);landis_rng::Stream rng(x.seed);Last last;size_t gi=0;auto sites=spinup_plan(d,x.plan,x.comm,rng,r,last,gi);std::ofstream phase(phases);ck(bool(phase),"phase output");phase<<"time\tstart\treproduction\tend\tadded\tmerged\n";phase<<"0\t0\t"<<rng.draws<<"\t"<<rng.draws<<"\t0\t0\n";if(progress)progress(0,rng.draws,0);for(int t=x.step;t<=x.duration;t+=x.step){auto off=rng.draws;for(auto p:x.plan){auto& g=d.grows.at(gi++);ck(g.start.e.time==t&&g.start.e.site==p.site,"grow order");S range=std::to_string(x.year+t-x.step)+";1;"+std::to_string(x.year+t-1)+";12;"+std::to_string(x.step*12);ck(g.start.e.other==range,"grow calendar");run_grow(d,g,rng,r,last,&sites.at(p.site));boundary_pair(r,"grow_pair",std::to_string(t)+"/"+p.site,g.end.p.at("lastPair"),last);}auto mid=rng.draws;int a,b;reproduce(d,t,sites,rng,r,a,b,&x.ward,&x.plan,x.cell);phase<<t<<"\t"<<off<<"\t"<<mid<<"\t"<<rng.draws<<"\t"<<a<<"\t"<<b<<"\n";phase.flush();if(progress)progress(t,rng.draws,a);}r.eq("all_grows","all",gi,d.grows.size());for(auto p:inputs.counts)r.counts["input_"+p.first]=p.second;return r.counts;}
+}

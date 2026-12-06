@@ -1,0 +1,7 @@
+LandisData DisturbanceReductions
+DisturbanceReductions fire wind harvest bda
+WoodReduction 0.2 0 0.8 0
+FolReduction 0.3 0 0.1 0
+RootReduction 0.1 0 0 0
+DeadWoodReduction 0.1 0 0.05 0
+LitterReduction 0.2 0 0.1 0
