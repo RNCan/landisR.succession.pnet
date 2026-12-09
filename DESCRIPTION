@@ -1,7 +1,7 @@
 Package: landisR.succession.pnet
 Type: Package
 Title: PnET-Succession for LANDIS-R
-Version: 0.0.0.9045
+Version: 0.0.0.9052
 Authors@R: person("LANDIS-R", "Development", email="yan.boulanger@nrcan.gc.ca", role=c("aut","cre"))
 Description: Implements a source-derived C++ succession engine based on historical
     LANDIS-II PnET-Succession 4.0.1. Provides monthly physiological processes,
@@ -12,7 +12,7 @@ Description: Implements a source-derived C++ succession engine based on historic
 License: Apache License (== 2.0)
 Encoding: UTF-8
 Depends: R (>= 4.3.0)
-Imports: utils, stats, tools, Rcpp, landisR (>= 0.1.0.9017)
+Imports: utils, stats, tools, Rcpp, landisR (>= 0.1.0.9024)
 LinkingTo: Rcpp, landisR
 SystemRequirements: C++17, OpenMP (optional)
 NeedsCompilation: yes

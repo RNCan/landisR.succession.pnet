@@ -1,0 +1,12 @@
+LANDIS-R PnET-Succession: historical source-derived numerical routines.
+C# reference: LANDIS-II-Foundation/Extension-PnET-Succession, tag v4.0.1
+commit 22a4b20e8a145c64f7c4644e628277abd2b45fcd
+source tree d294b34b92464a4d93a03a911b2963191f640e85
+Upstream project: https://github.com/LANDIS-II-Foundation/Extension-PnET-Succession
+Upstream license: Apache License 2.0.
+The C++ mathematical kernels here are modified, source-derived translations
+for LANDIS-R, not the original C# binaries or verified complete implementations.
+
+Additional source-derived seeding rules: LANDIS-II-Foundation/Library-Succession, tag v8,
+NoDispersal.cs, UniversalDispersal.cs, Seeding.cs (Apache-2.0).
+https://github.com/LANDIS-II-Foundation/Library-Succession/tree/v8/src

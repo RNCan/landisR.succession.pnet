@@ -35,24 +35,11 @@ pnet_disturbance <- function(extension, loss=c(wood=0,root=0,foliage=0),
   after
 }
 .pnet_ordered_initialize <- function(initial, disturbances, simulation) {
-  states <- setNames(vector("list",length(disturbances)),names(disturbances))
-  rng0 <- simulation$landis_rng
-  # Preparation order follows the declared disturbance order, before any step.
-  for(id in names(disturbances)) {
-    d <- disturbances[[id]]
-    prepare <- if(!is.null(d$native_type)) attr(d$extension,"landis_prepare",exact=TRUE) else NULL
-    if (is.null(prepare)) states[id] <- list(d$extension$initialize(simulation))
-    else {
-      if (!is.function(prepare)) stop("Invalid disturbance preparation hook: ",id)
-      z <- prepare(simulation)
-      if (!is.list(z)||!all(c("state","rng")%in%names(z))) stop("Invalid disturbance preparation result: ",id)
-      simulation$landis_rng <- .pnet_prepare_rng(simulation$landis_rng,z$rng)
-      states[id] <- list(z$state)
-    }
-  }
-  pending <- if(!identical(rng0,simulation$landis_rng)) simulation$landis_rng else NULL
-  out <- list(checkpoint=initial,disturbances=states)
-  if(!is.null(pending)) out$pending_rng <- pending
+  extensions <- lapply(disturbances,`[[`,"extension")
+  native <- names(disturbances)[vapply(disturbances,function(d)!is.null(d$native_type),logical(1L))]
+  z <- landisR::landis_prepare_disturbances(extensions,simulation,native,.pnet_prepare_rng)
+  out <- list(checkpoint=initial,disturbances=z$states)
+  if(!is.null(z$pending_rng)) out$pending_rng <- z$pending_rng
   out
 }
 # Reactivation is explicit, before this step's disturbances. A fresh exclusion
@@ -67,9 +54,85 @@ pnet_disturbance <- function(extension, loss=c(wood=0,root=0,foliage=0),
     state$harvest_excluded <- as.integer(setdiff(state$harvest_excluded, ids))
   state
 }
+# Receiver-specific biology and legacy rules; Core owns the ordered dispatch.
+.pnet_ordered_receive <- function(d, s, before, extension_state, state, year, id) {
+  simulation <- before
+  nr <- before$project$canonical$landscape$nrow
+  if (!is.null(d$native_type)) {
+    z <- .pnet_native_run(d,s,before,extension_state,year,id)
+    simulation <- z$simulation
+    if (identical(d$native_type,"fire")) {
+      traits <- .pnet_arch34_serotiny_traits(before)
+      if (!is.null(traits) && isTRUE(d$regeneration)) {
+        burned <- z$event$events$burned
+        if(!is.data.frame(burned)||!all(c("cell_id","severity")%in%names(burned))) stop("Fire producer must report burned cells for explicit serotiny.")
+        sources <- landisR::landis_serotiny_sources(before,burned$cell_id[burned$severity>0],traits)
+        state$serotiny_sources <- unique(rbind(state$serotiny_sources,sources))
+      }
+    }
+    if (identical(d$native_type,"harvest")) {
+      e <- z$event$events$establishment_excluded
+      ids <- as.integer(unlist(e,use.names=FALSE))
+      if (anyNA(ids) || !all(ids %in% simulation$ctx$ids))
+        stop("Invalid native Harvest exclusion cells.")
+      if (length(ids)) state$harvest_excluded <- sort(unique(c(state$harvest_excluded,ids)))
+    }
+    return(list(simulation=simulation,state=z$state,receiver_state=state,event=z$event))
+  }
+  producer <- attr(d$extension,"landis_disturbance_producer",exact=TRUE)
+  if(!is.null(.pnet_arch34_serotiny_traits(before)) && (identical(id,"fire") || identical(producer$kind,"fire")))
+    stop("Explicit PnET serotiny requires the native Fire adapter.")
+  result <- d$extension$step(before,extension_state,year)
+  if (!is.list(result)||!all(c("simulation","state")%in%names(result))) stop("Invalid disturbance result: ",id)
+  after <- result$simulation
+  if (!inherits(after,"landisR_simulation")||!identical(after$format,before$format)||
+      !identical(after$project,before$project)||!identical(after$ctx$ids,before$ctx$ids)||
+      !identical(after$ctx$nrow,before$ctx$nrow)||!identical(after$ctx$ncol,before$ctx$ncol)) stop("Disturbance changed project or grid: ",id)
+  .pnet_core_check(after,s,strict=FALSE)
+  .pnet_check_external_directives(after)
+  edits <- .pnet_core_edits(after,s,TRUE)
+  rng_before <- pnet88_rng_native(.pnet_ptr(s,"pnet_landscape"))$offset
+  if (is.null(d$callbacks)) {
+  changed <- unique(as.integer(edits$row+(edits$col-1L)*nr))
+  ids <- if(is.null(d$affected)) changed else d$affected(before,after,result$events,year)
+  if (!is.numeric(ids)||any(!is.finite(ids)|ids!=trunc(ids))||anyDuplicated(ids)||
+      !all(ids%in%before$ctx$ids)||!all(changed%in%ids)) stop("Invalid or incomplete affected cells: ",id)
+  ids <- as.integer(ids)
+  affected <- data.frame(row=as.integer((ids-1L)%%nr+1L),col=as.integer((ids-1L)%/%nr+1L),
+                         woody=rep(unname(d$dead_loss["woody"]),length(ids)),litter=rep(unname(d$dead_loss["litter"]),length(ids)))
+  if (!is.null(d$loss_by_site)) {
+    l <- .pnet_validate_forcing_table(d$loss_by_site(before,after,result$events,year,ids),
+           data.frame(cell_id=integer(),wood=double(),root=double(),foliage=double(),woody=double(),litter=double()))
+    if(anyDuplicated(l$cell_id)||!setequal(l$cell_id,ids)||any(as.matrix(l[-1L])<0|as.matrix(l[-1L])>1)) stop("Invalid site-specific losses: ",id)
+    for(k in names(l)[-1L]) affected[[k]] <- l[[k]][match(ids,l$cell_id)]
+  }
+  r <- after$landis_rng
+  if (!is.list(r)||!is.character(r$state)||length(r$state)!=1L||!is.numeric(r$offset)||length(r$offset)!=1L) stop("Invalid Core RNG")
+  report <- pnet84_prepare_native(.pnet_ptr(s,"pnet_landscape"),r$state,r$offset,edits,unname(d$loss),affected,match(d$mode,c("site","biomass","age_only")))
+  } else {
+    report <- pnet_apply_callbacks(s,d$callbacks(before,after,result$events,year),rng=after$landis_rng,regeneration=d$regeneration,observe=FALSE)
+  }
+  # Native rounding is authoritative; log any difference to the requested CSR target.
+  requested <- .pnet_core_normalize(landisR::landis_state(after,"cohorts"))
+  native_projection <- .pnet_core_projection(s,nr)
+  projected <- .pnet_core_normalize(native_projection$cohorts)
+  key <- function(z)paste(z$cell_id,z$species,z$age,sep="\r")
+  if (!identical(key(requested),key(projected))) stop("Unexpected cohort identities after disturbance: ",id)
+  delta <- projected$biomass-requested$biomass
+  report$rounding_n <- sum(delta!=0);report$rounding_delta <- sum(delta)
+  report$rng_before <- rng_before
+  report$rng_after <- after$landis_rng$offset
+  report$requested_removed_density <- sum(edits$reduction)
+  report$requested_removed_Mg <- report$requested_removed_density*before$project$canonical$cell_length^2/1e6
+  simulation <- .pnet_core_sync(after,s,projection=native_projection)
+  .pnet_core_check(simulation,s)
+  list(simulation=simulation,state=result$state,receiver_state=state,
+       event=list(report=report,events=result$events))
+}
+
 .pnet_ordered_factory <- function(initial, disturbances, forcing=NULL, enable_establishment=NULL, storage="raw") {
   force(storage);force(initial);force(disturbances);force(forcing);force(enable_establishment)
-  landisR::landis_extension(type="succession",
+  .pnet_arch72_nested(.pnet_arch56_lifecycle(landisR::landis_succession_receiver(landisR::landis_extension(type="succession",
     initialize=function(simulation) {
       s <- pnet_restore(initial); .pnet_core_check(simulation,s); .pnet_check_external_directives(simulation)
       .pnet_ordered_initialize(.pnet_boundary_attach(initial,s,storage),disturbances,simulation)
@@ -86,69 +149,15 @@ pnet_disturbance <- function(extension, loss=c(wood=0,root=0,foliage=0),
         state$pending_rng <- NULL
       }
       state <- .pnet_enable_establishment(state, simulation, year, enable_establishment)
-      events <- list(); nr <- simulation$project$canonical$landscape$nrow
-      for (id in names(disturbances)) {
-        d <- disturbances[[id]]; before <- simulation
-        if (!is.null(d$native_type)) {
-          z <- .pnet_native_run(d,s,before,state$disturbances[[id]],year)
-          simulation <- z$simulation; state$disturbances[id] <- list(z$state)
-          events[id] <- list(z$event)
-          if (identical(d$native_type,"harvest")) {
-            e <- z$event$events$establishment_excluded
-            ids <- as.integer(unlist(e,use.names=FALSE))
-            if (anyNA(ids) || !all(ids %in% simulation$ctx$ids))
-              stop("Invalid native Harvest exclusion cells.")
-            if (length(ids)) state$harvest_excluded <- sort(unique(c(state$harvest_excluded,ids)))
-          }
-          next
-        }
-        result <- d$extension$step(before,state$disturbances[[id]],year)
-        if (!is.list(result)||!all(c("simulation","state")%in%names(result))) stop("Invalid disturbance result: ",id)
-        after <- result$simulation
-        if (!inherits(after,"landisR_simulation")||!identical(after$format,before$format)||
-            !identical(after$project,before$project)||!identical(after$ctx$ids,before$ctx$ids)||
-            !identical(after$ctx$nrow,before$ctx$nrow)||!identical(after$ctx$ncol,before$ctx$ncol)) stop("Disturbance changed project or grid: ",id)
-        .pnet_core_check(after,s,strict=FALSE)
-        .pnet_check_external_directives(after)
-        edits <- .pnet_core_edits(after,s,TRUE)
-        rng_before <- pnet88_rng_native(.pnet_ptr(s,"pnet_landscape"))$offset
-        if (is.null(d$callbacks)) {
-        changed <- unique(as.integer(edits$row+(edits$col-1L)*nr))
-        ids <- if(is.null(d$affected)) changed else d$affected(before,after,result$events,year)
-        if (!is.numeric(ids)||any(!is.finite(ids)|ids!=trunc(ids))||anyDuplicated(ids)||
-            !all(ids%in%before$ctx$ids)||!all(changed%in%ids)) stop("Invalid or incomplete affected cells: ",id)
-        ids <- as.integer(ids)
-        affected <- data.frame(row=as.integer((ids-1L)%%nr+1L),col=as.integer((ids-1L)%/%nr+1L),
-                               woody=rep(unname(d$dead_loss["woody"]),length(ids)),litter=rep(unname(d$dead_loss["litter"]),length(ids)))
-        if (!is.null(d$loss_by_site)) {
-          l <- .pnet_validate_forcing_table(d$loss_by_site(before,after,result$events,year,ids),
-                 data.frame(cell_id=integer(),wood=double(),root=double(),foliage=double(),woody=double(),litter=double()))
-          if(anyDuplicated(l$cell_id)||!setequal(l$cell_id,ids)||any(as.matrix(l[-1L])<0|as.matrix(l[-1L])>1)) stop("Invalid site-specific losses: ",id)
-          for(k in names(l)[-1L]) affected[[k]] <- l[[k]][match(ids,l$cell_id)]
-        }
-        r <- after$landis_rng
-        if (!is.list(r)||!is.character(r$state)||length(r$state)!=1L||!is.numeric(r$offset)||length(r$offset)!=1L) stop("Invalid Core RNG")
-        report <- pnet84_prepare_native(.pnet_ptr(s,"pnet_landscape"),r$state,r$offset,edits,unname(d$loss),affected,match(d$mode,c("site","biomass","age_only")))
-        } else {
-          report <- pnet_apply_callbacks(s,d$callbacks(before,after,result$events,year),rng=after$landis_rng,regeneration=d$regeneration,observe=FALSE)
-        }
-        # Native rounding is authoritative; log any difference to the requested CSR target.
-        requested <- .pnet_core_normalize(landisR::landis_state(after,"cohorts"))
-        native_projection <- .pnet_core_projection(s,nr)
-        projected <- .pnet_core_normalize(native_projection$cohorts)
-        key <- function(z)paste(z$cell_id,z$species,z$age,sep="\r")
-        if (!identical(key(requested),key(projected))) stop("Unexpected cohort identities after disturbance: ",id)
-        delta <- projected$biomass-requested$biomass
-        report$rounding_n <- sum(delta!=0);report$rounding_delta <- sum(delta)
-        report$rng_before <- rng_before
-        report$rng_after <- after$landis_rng$offset
-        report$requested_removed_density <- sum(edits$reduction)
-        report$requested_removed_Mg <- report$requested_removed_density*before$project$canonical$cell_length^2/1e6
-        simulation <- .pnet_core_sync(after,s,projection=native_projection)
-        .pnet_core_check(simulation,s)
-        state$disturbances[id] <- list(result$state)
-        events[id] <- list(list(report=report,events=result$events))
-      }
+      dispatched <- landisR::landis_dispatch_disturbances(disturbances, simulation,
+        state$disturbances, list(harvest_excluded=state$harvest_excluded), year,
+        receive=function(d,before,extension_state,receiver_state,y,id)
+          .pnet107_profile(paste0("disturbance_total.",id),y,
+            .pnet_ordered_receive(d,s,before,extension_state,receiver_state,y,id)))
+      simulation <- dispatched$simulation
+      state$disturbances <- dispatched$states
+      state$harvest_excluded <- dispatched$receiver_state$harvest_excluded
+      events <- dispatched$events
       # Library-Succession v8 PreventEstablishment is a persistent site flag.
       # The manual pnet_update exclusion remains a one-step forcing. Keep
       # native Harvest flags in the outer, serialized extension state.
@@ -160,15 +169,22 @@ pnet_disturbance <- function(extension, loss=c(wood=0,root=0,foliage=0),
           stop("Planting a persistently excluded site requires explicit reactivation before disturbances.")
         simulation <- landisR::landis_schedule_establishment(simulation,exclude=state$harvest_excluded)
       }
+      if(!is.null(simulation$recruitment_policy)) simulation <- landisR::landis_recruitment_prepare(simulation,year)
       simulation <- .pnet107_profile("establishment",year,.pnet_apply_establishment(s,simulation))
       .pnet107_profile("forcing",year,.pnet_apply_forcing(s,forcing,simulation,year))
+      .pnet_arch34_gate(s,simulation,year)
+      .pnet_arch34_serotiny(s,simulation,dispatched$receiver_state$serotiny_sources)
       phase <- .pnet107_profile("growth",year,pnet_step(s))
       if (phase$time!=year) stop("PnET/Core phase mismatch.")
       simulation <- .pnet107_profile("projection_sync",year,.pnet_core_sync(simulation,s))
       if (year==s$metadata$duration) pnet_finish(s)
       state$checkpoint <- .pnet107_profile("checkpoint",year,.pnet_boundary_commit(s,state$checkpoint,storage))
       list(simulation=simulation,state=state,events=c(phase,list(disturbances=events)))
-    })
+    }),"pnet401",c("ordered.native.v1","ordered.legacy","segmented.commit","physiology","receipt.csr_projection.v1"))),disturbances)
+}
+.pnet_arch72_nested <- function(e,disturbances) {
+  attr(e,"landis_nested_producers") <- lapply(disturbances,function(d) attr(d$extension,"landis_parameter_state_update",exact=TRUE))
+  e
 }
 pnet_ordered_extension <- function(state, disturbances, forcing=NULL, enable_establishment=NULL, storage=c("persistent","raw","file"), checkpoint_directory=NULL) {
   storage <- match.arg(storage)

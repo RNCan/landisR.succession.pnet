@@ -1,5 +1,6 @@
 #pragma once
 #include "pnet_mt19937.h"
+#include <landisR/ward_recruitment.hpp>
 #include <algorithm>
 #include <array>
 #include <cstring>
@@ -21,7 +22,7 @@ inline double probability(double eff,double max,double d,double cell) {
  if(cell>eff && d<=cell)return std::exp(a*lo)-(1-ratio)*std::exp(b*(hi-eff));
  return (1-ratio)*std::exp(b*(lo-eff))-(1-ratio)*std::exp(b*(hi-eff));
 }
-inline std::array<Coord,4> quadrants(int r,int c){return {{{r,c},{c==0?0:-r,c==0?r:c},{-r,-c},{c==0?0:r,c==0?-r:-c}}};}
+inline std::array<Coord,4> quadrants(int r,int c){return landis_recruitment::ward_offsets(r,c);}
 // Source: Library-Succession v8.0 WardSeedDispersal.cs. Ordered neighborhood is supplied
 // by installed C# oracle, not re-sorted (ties in List.Sort are not assumed stable).
 // The direct Core draw convention is a hypothesis tested by callback trace.
@@ -31,7 +32,7 @@ template<class Active,class Mature,class Draw> bool ward(Coord target,int eff,in
  if(mature(target))return true;
  for(const auto &n:nb){if(n.distance>max+(cell/2.*1.414))return false;
   double p=probability(eff,max,n.distance,cell);
-  for(auto q:quadrants(n.row,n.col)){double u=draw();if(p>u){Coord at={target.first+q.first,target.second+q.second};if(active(at)&&mature(at))return true;}}
+  if(landis_recruitment::visit_ward_group(quadrants(n.row,n.col),[&](){return draw();},[&](double u){return p>u;},[&](Coord q){Coord at={target.first+q.first,target.second+q.second};return active(at)&&mature(at);}))return true;
  }
  return false;
 }

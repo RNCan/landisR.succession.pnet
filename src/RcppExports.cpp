@@ -1138,7 +1138,32 @@ BEGIN_RCPP
 END_RCPP
 }
 
+// pnet_arch34_recruitment_native
+void pnet_arch34_recruitment_native(SEXP h, Rcpp::DataFrame cells, Rcpp::DataFrame species);
+RcppExport SEXP _landisR_succession_pnet_pnet_arch34_recruitment_native(SEXP hSEXP, SEXP cellsSEXP, SEXP speciesSEXP) {
+BEGIN_RCPP
+    Rcpp::traits::input_parameter< SEXP >::type h(hSEXP);
+    Rcpp::traits::input_parameter< Rcpp::DataFrame >::type cells(cellsSEXP);
+    Rcpp::traits::input_parameter< Rcpp::DataFrame >::type species(speciesSEXP);
+    pnet_arch34_recruitment_native(h,cells,species);
+    return R_NilValue;
+END_RCPP
+}
+
+// pnet_arch34_serotiny_native
+void pnet_arch34_serotiny_native(SEXP h,Rcpp::CharacterVector selected,Rcpp::CharacterVector strict,Rcpp::DataFrame arrivals);
+RcppExport SEXP _landisR_succession_pnet_pnet_arch34_serotiny_native(SEXP hSEXP,SEXP selectedSEXP,SEXP strictSEXP,SEXP arrivalsSEXP){
+BEGIN_RCPP
+    Rcpp::traits::input_parameter< SEXP >::type h(hSEXP);
+    Rcpp::traits::input_parameter< Rcpp::CharacterVector >::type selected(selectedSEXP);
+    Rcpp::traits::input_parameter< Rcpp::CharacterVector >::type strict(strictSEXP);
+    Rcpp::traits::input_parameter< Rcpp::DataFrame >::type arrivals(arrivalsSEXP);
+    pnet_arch34_serotiny_native(h,selected,strict,arrivals);
+    return R_NilValue;
+END_RCPP
+}
 static const R_CallMethodDef CallEntries[] = {
+    {"_landisR_succession_pnet_pnet_arch34_serotiny_native", (DL_FUNC) &_landisR_succession_pnet_pnet_arch34_serotiny_native, 4},
     {"_landisR_succession_pnet_pnet401_birth_cpp", (DL_FUNC) &_landisR_succession_pnet_pnet401_birth_cpp, 4},
     {"_landisR_succession_pnet_pnet401_fage_cpp", (DL_FUNC) &_landisR_succession_pnet_pnet401_fage_cpp, 3},
     {"_landisR_succession_pnet_pnet401_frad_cpp", (DL_FUNC) &_landisR_succession_pnet_pnet401_frad_cpp, 2},
@@ -1197,6 +1222,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_landisR_succession_pnet_pnet107_live_native", (DL_FUNC) &_landisR_succession_pnet_pnet107_live_native, 1},
     {"_landisR_succession_pnet_pnet107_time_native", (DL_FUNC) &_landisR_succession_pnet_pnet107_time_native, 1},
     {"_landisR_succession_pnet_pnet108_csr_equal_native", (DL_FUNC) &_landisR_succession_pnet_pnet108_csr_equal_native, 2},
+    {"_landisR_succession_pnet_pnet_arch34_recruitment_native", (DL_FUNC) &_landisR_succession_pnet_pnet_arch34_recruitment_native, 3},
     {NULL, NULL, 0}
 };
 

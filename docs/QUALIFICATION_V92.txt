@@ -1,0 +1,4 @@
+Candidate 0.0.0.9039, based on qualified 0.0.0.9038 and native prototype v91.11.
+Six C++ headers/API files and both Makevars are byte-identical to v91.11. Other native files are unchanged. No Ward v91.2 or rejected storage/optics prototypes.
+Projection threads default 1, optional 2..64 (OpenMP required). Projection only, no parallel growth or RNG. Native projection threshold 256 cells. Format checkpoint unchanged; native CK3/CK4 validated previously. No change to disturbance extensions or Core. Repeated Harvest visits within one step remain guarded; historical PlantOnly/plantation/exclusion supported in tested scope; historical reported total double count not replicated.
+Native evidence v91.11: 11 historical comparisons (10654934 fields), six conditional disturbance replays; direct native performance comparison (see accompanying reports). Windows integrated qualification pending. No production publication.

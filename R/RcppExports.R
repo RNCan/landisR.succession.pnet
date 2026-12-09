@@ -233,3 +233,11 @@ pnet108_csr_equal_native <- function(h, csr) {
     .Call(`_landisR_succession_pnet_pnet108_csr_equal_native`, h, csr)
 }
 
+
+pnet_arch34_recruitment_native <- function(h,cells,species) {
+    invisible(.Call(`_landisR_succession_pnet_pnet_arch34_recruitment_native`,h,cells,species))
+}
+
+pnet_arch34_serotiny_native <- function(h,selected,strict,arrivals) {
+    invisible(.Call(`_landisR_succession_pnet_pnet_arch34_serotiny_native`,h,selected,strict,arrivals))
+}

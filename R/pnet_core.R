@@ -77,7 +77,7 @@ pnet_core_initialize <- function(state) {
 # Factory captures only the initial authoritative checkpoint, never a live session.
 .pnet_extension_factory <- function(initial, reductions, loss, forcing=NULL, storage="raw") {
   force(storage); force(initial); force(reductions); force(loss); force(forcing)
-  landisR::landis_extension(type="succession",
+  .pnet_arch56_lifecycle(landisR::landis_extension(type="succession",
     initialize=function(simulation) {
       s <- pnet_restore(initial); .pnet_core_check(simulation,s); .pnet_boundary_attach(initial,s,storage)
     },
@@ -85,14 +85,17 @@ pnet_core_initialize <- function(state) {
       s <- .pnet107_profile("restore_or_take",year,.pnet_boundary_take(state,storage)); .pnet107_profile("core_check",year,.pnet_core_check(simulation,s,strict=FALSE))
       disturbance <- .pnet107_profile("external_edits",year,.pnet_core_prepare(simulation,s,reductions,loss))
       if (year != simulation$year + s$metadata$timestep) stop("PnET/Core calendar mismatch.")
+      if(!is.null(simulation$recruitment_policy)) simulation <- landisR::landis_recruitment_prepare(simulation,year)
       simulation <- .pnet107_profile("establishment",year,.pnet_apply_establishment(s,simulation))
       .pnet107_profile("forcing",year,.pnet_apply_forcing(s,forcing,simulation,year))
+      .pnet_arch34_gate(s,simulation,year)
+      .pnet_arch34_serotiny(s,simulation)
       phase <- .pnet107_profile("growth",year,pnet_step(s))
       if (phase$time != year) stop("PnET/Core phase mismatch.")
       updated <- .pnet107_profile("projection_sync",year,.pnet_core_sync(simulation,s))
       if (year == s$metadata$duration) pnet_finish(s)
       list(simulation=updated,state=.pnet107_profile("checkpoint",year,.pnet_boundary_commit(s,state,storage)),events=c(phase,list(external=disturbance)))
-    })
+    }))
 }
 pnet_extension <- function(state, reductions = FALSE, loss = c(wood=0,root=0,foliage=0), forcing=NULL, storage=c("persistent","raw","file"), checkpoint_directory=NULL) {
   storage <- match.arg(storage)
@@ -108,6 +111,7 @@ pnet_extension <- function(state, reductions = FALSE, loss = c(wood=0,root=0,fol
 
 # An opt-in aggregate reduction, not a reconstruction of multiple disturbances.
 .pnet_core_edits <- function(sim,state,reductions) {
+  if (.pnet108_csr_equal(sim,state)) return(data.frame(row=integer(),col=integer(),species=character(),age=integer(),reduction=integer()))
   nr <- sim$project$canonical$landscape$nrow
   old <- .pnet_core_projection(state,nr)$cohorts
   cur <- .pnet_core_normalize(landisR::landis_state(sim,"cohorts"))

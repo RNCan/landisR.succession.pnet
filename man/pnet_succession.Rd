@@ -17,8 +17,8 @@ pnet_succession_extension(succession, disturbances = NULL,
   forcing = NULL, reductions = FALSE,
   loss = c(wood = 0, root = 0, foliage = 0),
   enable_establishment = NULL, storage = c("persistent", "raw", "file"),
-  checkpoint_directory = NULL)
-pnet_succession_disturbance(extension, type = c("fire", "harvest", "bda"), ...)
+  checkpoint_directory = NULL, disturbance_effects = NULL)
+pnet_succession_disturbance(extension, type = c("fire", "harvest", "bda", "custom"), ...)
 pnet_succession_state(x, extension = "pnet")
 pnet_succession_update(state, climate = NULL, species = NULL,
   defoliation = NULL, planting = NULL, exclude = NULL)
@@ -34,7 +34,8 @@ pnet_succession_update(state, climate = NULL, species = NULL,
 \item{seed}{Explicit nonnegative integer seed for the table path. For imported inputs the scenario seed is authoritative.}
 \item{trace_file}{Optional new diagnostic filename for the native spinup only. Normal coupled growth uses checkpoint restoration without a trace.}
 \item{succession}{Pointer-free configuration returned by \code{pnet_succession_build()}.}
-\item{disturbances}{Optional named list of ordered PnET disturbance adapters. Do not register them separately with Core.}
+\item{disturbances}{Optional named list of legacy ordered PnET disturbance adapters. Do not register them separately with Core.}
+\item{disturbance_effects}{Candidate flat-list interface. Named list keyed by the disturbance IDs passed directly to landis_sim. Each value is a list of ecological arguments to pnet_native_disturbance (loss, dead_loss, loss_by_site, harvest_age_only, keep_journal, keep_receipts). An empty list explicitly accepts the historical defaults. Mutually exclusive with nested adapters or aggregate reductions.}
 \item{forcing}{Optional function of inspected native state, Core simulation and year, returning a named list of forcing tables.}
 \item{reductions, loss}{Opt-in aggregate external reductions, only in the non-ordered mode. See \code{\link{pnet_extension}}.}
 \item{enable_establishment}{Optional ordered-mode reactivation callback. See \code{\link{pnet_ordered_extension}}.}

@@ -46,3 +46,33 @@ pnet_update <- function(state, climate=NULL, species=NULL, defoliation=NULL, pla
   simulation$establishment <- NULL
   simulation
 }
+
+.pnet_arch34_gate <- function(s, simulation, year) {
+  if(is.null(simulation$recruitment_policy)) return(invisible(NULL))
+  policy <- landisR::landis_recruitment_policy(simulation,year)
+  if(!length(policy$excluded_cells)&&!NROW(policy$excluded_species)) return(invisible(NULL))
+  nr <- simulation$ctx$nrow
+  pos <- function(ids) data.frame(row=as.integer((ids-1L)%%nr+1L),col=as.integer((ids-1L)%/%nr+1L))
+  b <- policy$excluded_species
+  pnet_arch34_recruitment_native(.pnet_ptr(s,"pnet_landscape"),pos(policy$excluded_cells),cbind(pos(b$cell_id),species=as.character(b$species)))
+}
+
+.pnet_arch34_serotiny_traits <- function(simulation) {
+  sp <- simulation$ctx$config$species
+  cols <- intersect(c("serotiny_type","serotiny_dispersal"),names(sp))
+  if(!length(cols)) return(NULL)
+  selected <- Reduce(`|`,lapply(sp[cols],function(x) !is.na(x)&nzchar(trimws(as.character(x)))))
+  if(!any(selected)) return(NULL)
+  landisR::landis_normalize_serotiny_traits(sp[selected,,drop=FALSE])
+}
+.pnet_arch34_serotiny <- function(s,simulation,sources=NULL) {
+  sp <- .pnet_arch34_serotiny_traits(simulation)
+  if(is.null(sp)) return(invisible(NULL))
+  if(is.null(sources)) sources <- data.frame(cell_id=integer(),species=character())
+  arrivals <- landisR::landis_serotiny_arrival(simulation,sources,sp)
+  nr <- simulation$ctx$nrow; ids <- arrivals$cell_id
+  pnet_arch34_serotiny_native(.pnet_ptr(s,"pnet_landscape"),as.character(sp$species),
+    as.character(sp$species[sp$serotiny_type=="strict"]),
+    data.frame(row=as.integer((ids-1L)%%nr+1L),col=as.integer((ids-1L)%/%nr+1L),
+      species=as.character(arrivals$species),probability=arrivals$probability))
+}

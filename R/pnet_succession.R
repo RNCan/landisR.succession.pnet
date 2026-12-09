@@ -106,6 +106,7 @@ landis_initialize_succession.pnet_succession_config <- function(succession, proj
   project$canonical <- ca
   sim <- landisR::landis_initialize(project, seed = seed)
   sim <- .pnet_core_sync(sim, state)
+  .pnet_arch34_serotiny_traits(sim)
   .pnet_core_check(sim, state)
   sim
 }
@@ -113,25 +114,69 @@ landis_initialize_succession.pnet_succession_config <- function(succession, proj
 pnet_succession_extension <- function(succession, disturbances = NULL, forcing = NULL,
                                       reductions = FALSE, loss = c(wood=0,root=0,foliage=0),
                                       enable_establishment = NULL, storage = c("persistent","raw","file"),
-                                      checkpoint_directory = NULL) {
+                                      checkpoint_directory = NULL, disturbance_effects = NULL) {
   storage <- match.arg(storage)
   if (!inherits(succession,"pnet_succession_config")) stop("Expected a PnET succession configuration.")
+  force(succession)
+  with_initializer <- function(e) {
+    attr(e,"landis_project_initializer") <- local({ cfg <- succession
+      function(project,seed,...) landisR::landis_initialize(project,seed=seed,succession=cfg,...)
+    })
+    e
+  }
   initial <- succession$checkpoint
   if (inherits(initial,"pnet_file_checkpoint") && storage!="raw" && is.null(checkpoint_directory)) {
     .pnet_file_validate(initial)
   } else if (!inherits(initial,"pnet_checkpoint") || storage!="raw") {
     initial <- .pnet_boundary_initial(pnet_restore(initial),storage,checkpoint_directory)
   }
+  if (!is.null(disturbance_effects)) {
+    if (length(disturbances) || !identical(reductions,FALSE) || !identical(loss,c(wood=0,root=0,foliage=0)))
+      stop("Use either flat-list disturbance_effects or legacy disturbance adapters/reductions.")
+    return(with_initializer(.pnet_flat_extension(initial,forcing,enable_establishment,storage,disturbance_effects)))
+  }
   if (is.null(disturbances) || identical(disturbances, list())) {
     if (!is.null(enable_establishment)) stop("Reactivation callback requires ordered disturbances.")
-    return(.pnet108_extension_initial(initial,reductions,loss,forcing,storage))
+    e <- .pnet108_extension_initial(initial,reductions,loss,forcing,storage)
+    return(with_initializer(landisR::landis_succession_receiver(e,"pnet401",c("physiology","legacy.reductions"))))
   }
   if (!identical(reductions, FALSE) || !identical(loss, c(wood=0,root=0,foliage=0)))
     stop("Specify losses on each ordered disturbance adapter, not on the succession extension.")
-  .pnet108_ordered_initial(initial,disturbances,forcing,enable_establishment,storage)
+  e <- .pnet108_ordered_initial(initial,disturbances,forcing,enable_establishment,storage)
+  attr(e,"landis_exclusive_disturbances") <- TRUE
+  with_initializer(e)
 }
 
-pnet_succession_disturbance <- function(extension, type = c("fire", "harvest", "bda"), ...) {
+# Bind at Core initialization, with no RNG draws and no native restore.
+.pnet_flat_extension <- function(initial,forcing,enable_establishment,storage,effects) {
+  force(initial);force(forcing);force(enable_establishment);force(storage);force(effects)
+  if (!is.list(effects) || !length(effects) || is.null(names(effects)) || anyNA(names(effects)) ||
+      any(!nzchar(names(effects))) || anyDuplicated(names(effects)))
+    stop("disturbance_effects must be a nonempty named list, keyed by extension ID.")
+  bind <- function(extensions) {
+    if (!setequal(names(extensions),names(effects))) stop("disturbance_effects must match disturbance IDs exactly.")
+    adapters <- lapply(names(extensions),function(id) {
+      e <- extensions[[id]]; p <- attr(e,"landis_disturbance_producer",exact=TRUE)
+      if (!is.list(p) || !identical(p$version,1L) || length(p$kind)!=1L || !p$kind %in% c("fire","harvest","bda","custom"))
+        stop("Unsupported ordered producer: ",id)
+      policy <- effects[[id]]
+      if (!is.list(policy) || (length(policy) && (is.null(names(policy)) || anyNA(names(policy)) ||
+          anyDuplicated(names(policy)) || !all(names(policy) %in% c("loss","dead_loss","loss_by_site","harvest_age_only","keep_journal","keep_receipts")))))
+        stop("Invalid disturbance effects for ",id)
+      do.call(pnet_native_disturbance,c(list(extension=e,type=p$kind),policy))
+    })
+    names(adapters) <- names(extensions)
+    .pnet108_ordered_initial(initial,adapters,forcing,enable_establishment,storage)
+  }
+  # An unbound placeholder cannot be stepped directly or serialized as a run.
+  e <- landisR::landis_extension(type="succession",
+    initialize=function(simulation) stop("Bind flat disturbances using landis_sim()."),
+    step=function(simulation,state,year) stop("Unbound succession."))
+  attr(e,"landis_bind_disturbances") <- bind
+  landisR::landis_succession_receiver(e,"pnet401",c("ordered.native.v1","ordered.legacy","segmented.commit","physiology","receipt.csr_projection.v1"))
+}
+
+pnet_succession_disturbance <- function(extension, type = c("fire", "harvest", "bda", "custom"), ...) {
   pnet_native_disturbance(extension, type = match.arg(type), ...)
 }
 

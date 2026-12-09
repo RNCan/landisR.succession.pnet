@@ -35,7 +35,11 @@
   directory <- normalizePath(directory,winslash="/",mustWork=TRUE)
   private <- tempfile("pnet_run_",tmpdir=directory)
   if (!dir.create(private)) stop("Cannot create private checkpoint directory.")
-  pnet_checkpoint(s,file=file.path(private,"initial.ck"))
+  ok <- FALSE
+  on.exit(if(!ok) unlink(private,recursive=TRUE),add=TRUE)
+  ck <- pnet_checkpoint(s,file=file.path(private,"initial.ck"))
+  ok <- TRUE
+  ck
 }
 .pnet_boundary_attach <- function(ck,s,storage) {
   if (storage!="persistent" || pnet107_time_native(.pnet_ptr(s,"pnet_landscape"))==s$metadata$duration) return(ck)

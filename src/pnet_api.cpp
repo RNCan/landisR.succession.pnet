@@ -165,3 +165,27 @@ bool pnet108_csr_equal_native(SEXP h, Rcpp::List csr){
  Rcpp::NumericVector age=store["age"], bio=store["biomass"];
  return pnet108::csr_equal(s,ids,state,offset,sp,age,bio);
 }
+
+// [[Rcpp::export(rng = false)]]
+void pnet_arch34_recruitment_native(SEXP h,Rcpp::DataFrame cells,Rcpp::DataFrame species){
+ auto& s=get_handle<pnet79::Session>(h,"pnet79_landscape");s.valid();auto& e=s.engine;
+ if(s.finished||e.time>=e.x.duration) Rcpp::stop("Closed recruitment boundary");
+ std::set<std::string> whole;std::set<std::pair<std::string,std::string>> specific;
+ Rcpp::IntegerVector r=cells["row"],c=cells["col"],sr=species["row"],sc=species["col"];
+ Rcpp::CharacterVector sp=species["species"];
+ for(R_xlen_t i=0;i<r.size();++i){auto key=pnet69::loc({r[i],c[i]});if(!e.sites.count(key))Rcpp::stop("Inactive recruitment cell");whole.insert(key);}
+ for(R_xlen_t i=0;i<sr.size();++i){auto key=pnet69::loc({sr[i],sc[i]});auto name=Rcpp::as<std::string>(sp[i]);if(!e.sites.count(key)||!e.x.d.species.count(name))Rcpp::stop("Unknown recruitment cell or species");specific.emplace(key,name);}
+ e.recruitment_block_cells=std::move(whole);e.recruitment_block_species=std::move(specific);
+}
+
+// [[Rcpp::export(rng = false)]]
+void pnet_arch34_serotiny_native(SEXP h,Rcpp::CharacterVector selected,Rcpp::CharacterVector strict,Rcpp::DataFrame arrivals){
+ auto& s=get_handle<pnet79::Session>(h,"pnet79_landscape");s.valid();auto& e=s.engine;
+ if(s.finished||e.time>=e.x.duration) Rcpp::stop("Closed serotiny boundary");
+ std::set<std::string> all,block;std::map<std::pair<std::string,std::string>,double> seeds;
+ for(R_xlen_t i=0;i<selected.size();++i){auto sp=Rcpp::as<std::string>(selected[i]);if(!e.x.d.species.count(sp)||!all.insert(sp).second)Rcpp::stop("Invalid explicit serotiny species");}
+ for(R_xlen_t i=0;i<strict.size();++i){auto sp=Rcpp::as<std::string>(strict[i]);if(!all.count(sp))Rcpp::stop("Unknown strict species");block.insert(sp);}
+ Rcpp::IntegerVector r=arrivals["row"],c=arrivals["col"];Rcpp::CharacterVector sp=arrivals["species"];Rcpp::NumericVector prob=arrivals["probability"];
+ for(R_xlen_t i=0;i<r.size();++i){auto site=pnet69::loc({r[i],c[i]});auto name=Rcpp::as<std::string>(sp[i]);double v=prob[i];if(!e.sites.count(site)||!all.count(name)||!std::isfinite(v)||v<=0||v>1||!seeds.emplace(std::make_pair(site,name),v).second)Rcpp::stop("Invalid serotiny arrival");}
+ e.explicit_serotiny_species=std::move(all);e.strict_serotiny_species=std::move(block);e.serotiny_arrivals=std::move(seeds);
+}

@@ -216,6 +216,14 @@ inline void grow(const Data& d,const std::map<S,GrowthParams>& params,Temperatur
 }
 struct Engine {
  Inputs x;landis_rng::Stream rng;Last last;uint64_t pairs=0;int time=-1;Sites105 sites;std::vector<pnet69::Neighbor> nb;
+ // ARCH0304: transient boundary gates, not a physiological checkpoint field.
+ std::set<S> explicit_serotiny_species, strict_serotiny_species;
+ std::map<std::pair<S,S>,double> serotiny_arrivals;
+ std::set<S> recruitment_block_cells; std::set<std::pair<S,S>> recruitment_block_species;
+ bool recruitment_blocked(const S& site,const S& sp) const {
+   return (!recruitment_block_cells.empty() && recruitment_block_cells.count(site)) ||
+          (!recruitment_block_species.empty() && recruitment_block_species.count({site,sp}));
+ }
  Engine(const Engine&)=delete;Engine& operator=(const Engine&)=delete;
  explicit Engine(Inputs inputs):x(std::move(inputs)),rng(x.seed),sites(x.plan,x.nr,x.nc),nb(neighbors(x)){ck(x.d.site_eco.size()==x.plan.size(),"site eco count");for(const auto& p:x.plan)ck(x.d.site_eco.at(p.site)==p.eco,"site eco identity");x.d.site_eco.clear();}
  void build(Sink& sink){ck(time==-1,"already built");auto params=growth_params(x.d);TemperatureCache temperatures;auto cm=communities(x.comm,x.year);std::map<std::pair<int,S>,size_t> cache;for(size_t pi=0;pi<x.plan.size();++pi){const auto& p=x.plan[pi];auto key=std::make_pair(p.community,p.eco);LandscapeSite site;bool hit=cache.count(key)&&!x.outputs.count(p.site);if(hit)site=cache_copy(x.d,sites.by_index(cache.at(key)),x.bin);else{if(!cache.count(key))cache[key]=pi;site.water=x.d.eco.at(p.eco).at(1);site.par=x.d.climate.at({p.eco,std::to_string(x.year)+";1"}).at(3);const auto& b=cm.at(p.community);size_t i=0;while(i<b.size()){int year=b[i].first;while(i<b.size()&&b[i].first==year){auto c=newborn(x.d,b[i].second);bool created=add(site,c,x.bin);if(sink.enabled)sink.event(0,"P71_SPIN_BIRTH",p.site,c.sp(),std::to_string(year),created?"1":"0",payload(cohort(c)));++i;}int end=i<b.size()?b[i].first:x.year;if(year<end)grow(x.d,params,temperatures,p.site,0,year,end-1,rng,last,pairs,&site,sink,p.eco);}}if(sink.enabled)sink.snapshot(0,"P71_INIT_END",p.site,std::to_string(p.community),site,pairs);sites.by_index(pi)=std::move(site);}time=0;}
@@ -224,19 +232,34 @@ struct Engine {
  // potentially AFTER earlier sites have planted (or skipped reproduction).
  // Observational only: no changes to cohorts, RNG, or reproduction order.
  bool snapshot_written=false;auto snapshot_once=[&](){if(!sink.enabled||snapshot_written)return;snapshot_written=true;for(const auto& p:x.plan)for(size_t k=0;k<x.ward.size();++k){const auto& sp=x.ward[k];const auto& l=lookup[k];auto& s=sites.at(p.site);std::vector<int> ages;for(auto& c:s.cohorts)if(c.species_name==l.key)ages.push_back(c.z.age);sink.event(time,"SNAPSHOT",p.site,sp.name,"",S(mature(coord(p.site),l.key,sp.maturity)?"1":"0")+";"+(s.decisions.at(l.index)?"1":"0"),joini(ages));}};
+ // Explicit serotiny replaces the legacy local serotiny signal for selected species only.
+ if(!explicit_serotiny_species.empty()) for(auto it=x.regeneration.serotiny.begin();it!=x.regeneration.serotiny.end();){
+   if(explicit_serotiny_species.count(it->second)) it=x.regeneration.serotiny.erase(it);else ++it;}
  int added=0,merged=0;for(size_t pi=0;pi<x.plan.size();++pi){const auto& p=x.plan[pi];
+ bool legacy_skip=false;
  if(x.regeneration.enabled){auto& site=sites.by_index(pi);auto create=[&](const S& sp,const S& type){auto child=newborn(x.d,sp);bool created=add(site,child,x.bin);added+=created;merged+=!created;if(sink.enabled)sink.event(time,"ADD",p.site,sp,"",created?"1":"0",type);if(sink.enabled)sink.event(time,"P71_DIST_REGEN",p.site,sp,type,created?"1":"0",payload(cohort(child)));};
- bool skip=pnet88::reproduce(x.regeneration,p.site,x.d.species_order,x.d.excluded.count(p.site)>0,[&](const S& sp){snapshot_once();if(sink.enabled)sink.event(time,"RESOURCE",p.site,sp,"","1","");return true;},[&](const S& sp){bool est=site.decisions.at(decision_index(x.d,sp));if(sink.enabled)sink.event(time,"ESTABLISH",p.site,sp,"",est?"1":"0","");return est;},[&](const S& sp){return x.d.planting.count({p.site,sp})>0;},[&](){return rng.next_double();},create);
- if(skip)continue;
+ bool skip=pnet88::reproduce(x.regeneration,p.site,x.d.species_order,x.d.excluded.count(p.site)>0,[&](const S& sp){snapshot_once();if(sink.enabled)sink.event(time,"RESOURCE",p.site,sp,"","1","");return !recruitment_blocked(p.site,sp);},[&](const S& sp){bool est=site.decisions.at(decision_index(x.d,sp));if(sink.enabled)sink.event(time,"ESTABLISH",p.site,sp,"",est?"1":"0","");return est;},[&](const S& sp){return !recruitment_blocked(p.site,sp) && x.d.planting.count({p.site,sp})>0;},[&](){return rng.next_double();},create);
+ legacy_skip=skip;
  }
- const auto q=coord(p.site);auto& s=sites.by_index(pi);for(size_t k=0;k<x.ward.size();++k){const auto& sp=x.ward[k];const auto& l=lookup[k];bool est=s.decisions.at(l.index);snapshot_once();if(sink.enabled)sink.event(time,"RESOURCE",p.site,sp.name,"","1","");if(sink.enabled)sink.event(time,"ESTABLISH",p.site,sp.name,"",est?"1":"0","");auto mat=[&](Coord w){bool yes=mature(w,l.key,sp.maturity);if(sink.enabled)sink.event(time,"MATURE",p.site,sp.name,loc(w),yes?"1":"0","");return yes;};bool planted=x.d.planting.count({p.site,sp.name})>0;bool yes=false;if(!x.d.excluded.count(p.site)){
+ // New scientific mode: released seeds arrive after growth and use native
+ // establishment decisions. Planting wins for the same site/species.
+ if(!serotiny_arrivals.empty() && !x.d.excluded.count(p.site)){
+   auto& site=sites.by_index(pi);
+   for(const auto& sp:x.d.species_order){auto it=serotiny_arrivals.find({p.site,sp});
+     if(it==serotiny_arrivals.end()||recruitment_blocked(p.site,sp)||x.d.planting.count({p.site,sp})||!site.decisions.at(decision_index(x.d,sp)))continue;
+     if(it->second>=1.0||rng.next_double()<it->second){bool created=add(site,newborn(x.d,sp),x.bin);added+=created;merged+=!created;if(sink.enabled)sink.event(time,"ADD",p.site,sp,"",created?"1":"0","serotiny.explicit");}
+   }
+ }
+ if(legacy_skip)continue;
+ const auto q=coord(p.site);auto& s=sites.by_index(pi);for(size_t k=0;k<x.ward.size();++k){const auto& sp=x.ward[k];const auto& l=lookup[k];bool est=s.decisions.at(l.index);snapshot_once();if(sink.enabled)sink.event(time,"RESOURCE",p.site,sp.name,"","1","");if(sink.enabled)sink.event(time,"ESTABLISH",p.site,sp.name,"",est?"1":"0","");auto mat=[&](Coord w){bool yes=mature(w,l.key,sp.maturity);if(sink.enabled)sink.event(time,"MATURE",p.site,sp.name,loc(w),yes?"1":"0","");return yes;};bool planted=x.d.planting.count({p.site,sp.name})>0;bool yes=false;if(!x.d.excluded.count(p.site) && !recruitment_blocked(p.site,sp.name)){
  if(planted)yes=true;
+ else if(strict_serotiny_species.count(sp.name))yes=false;
  else if(x.seeding==SeedMode::NoDispersal)yes=est&&mat(q);
  else if(x.seeding==SeedMode::Universal)yes=est;
  else yes=ward(q,sp.eff,sp.max,x.cell,nb,true,est,[&](Coord w){return sites.count(w)>0;},mat,[&](){return rng.next_double();});
  }if(yes){bool created=add(s,newborn(x.d,sp.name),x.bin);added+=created;merged+=!created;if(sink.enabled)sink.event(time,"ADD",p.site,sp.name,"",created?"1":"0",planted?"plant":"seed");}}}
  if(sink.enabled){for(const auto& p:x.plan){sink.snapshot(time,"P71_POST_REPRO",p.site,"",sites.at(p.site),pairs);}}
- x.d.planting.clear();x.d.excluded.clear();x.d.cohort_defol.clear();return {mid,added,merged};}
+ x.d.planting.clear();x.d.excluded.clear();x.d.cohort_defol.clear();recruitment_block_cells.clear();recruitment_block_species.clear();explicit_serotiny_species.clear();strict_serotiny_species.clear();serotiny_arrivals.clear();return {mid,added,merged};}
 };
 inline void simulate(S dir,S defaults,S pred,S phases,std::function<void(int,uint64_t,int)> progress={}){Engine e(read_inputs(dir,defaults));Sink sink(pred);std::ofstream f(phases);ck(bool(f),"phase file");f<<"time\tstart\treproduction\tend\tadded\tmerged\n";for(int t=e.x.step;t<=e.x.duration;t+=e.x.step)for(auto n:e.nb)sink.event(t,"NEIGHBOR","","",pnet69::loc({n.row,n.col}),hd(n.distance),"");e.build(sink);f<<"0\t0\t"<<e.rng.draws<<'\t'<<e.rng.draws<<"\t0\t0\n";if(progress)progress(0,e.rng.draws,0);while(e.time<e.x.duration){auto start=e.rng.draws;auto [mid,a,b]=e.step(sink);f<<e.time<<'\t'<<start<<'\t'<<mid<<'\t'<<e.rng.draws<<'\t'<<a<<'\t'<<b<<'\n';f.flush();if(progress)progress(e.time,e.rng.draws,a);}}
 // Validation deliberately separate: the prediction file is closed before the oracle is read.

@@ -1,3 +1,28 @@
+# 0.0.0.9052
+
+- Reuse projected cohort keys and avoid sorting the pre-event cohort table for receipts. Optional nested disturbance phase profiling.
+
+# landisR.succession.pnet 0.0.0.9051
+
+- ARCH07A2: shared native services and/or boundary coupling updates; see qualification report.
+
+# 0.0.0.9050
+
+- ARCH07A: share ordered Ward traversal / regeneration eligibility; keep model-specific arithmetic, gates and RNG order.
+
+# landisR.succession.pnet 0.0.0.9048
+
+- ARCH0304 candidate: Boundary recruitment gates and explicit species-level strict/facultative serotiny with local or kernel arrivals from ordered Fire.
+
+# landisR.succession.pnet 0.0.0.9047
+
+- Delegate disturbance dispatch to Core. Declare receiver capabilities. Add opt-in CSR projection receipts per native commit, without changing historical default journals. No native kernel changes.
+
+# landisR.succession.pnet 0.0.0.9046 (ARCH02A candidate)
+
+- Use Core transaction and preparation services; add flat-list disturbance_effects while retaining legacy nested adapters.
+- Dynamic qualification pending.
+
 # landisR.succession.pnet 0.0.0.9045 (v108, v109 release candidate)
 
 - Default persistent native coupling, file-backed initial configuration and direct CSR equality checks. No storage argument is required for normal use.

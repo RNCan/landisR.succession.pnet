@@ -4,6 +4,7 @@
 #include <set>
 #include <map>
 #include <string>
+#include <landisR/ward_recruitment.hpp>
 namespace pnet88 {
 struct Traits {int maturity=0,min_age=0,max_age=0;double probability=0;std::string fire="none";};
 using Key=std::pair<std::string,std::string>;
@@ -14,7 +15,7 @@ struct Regeneration {
  void death(const std::string& site,const std::string& species,int age,bool fire){
   const auto& t=traits.at(species);
   if(fire&&t.fire=="serotiny") {if(age>=t.maturity)serotiny.emplace(site,species);}
-  else if((!fire||t.fire=="resprout")&&age>=t.min_age&&age<=t.max_age)resprout.emplace(site,species);
+  else if((!fire||t.fire=="resprout")&&landis_recruitment::sprout_age(age,t.min_age,t.max_age))resprout.emplace(site,species);
  }
 };
 // PnET's resource and planting delegates always return true. The establishment
