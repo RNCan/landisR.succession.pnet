@@ -1,5 +1,7 @@
 # landisR.succession.pnet
 
+[![R-CMD-check](https://github.com/RNCan/landisR.succession.pnet/actions/workflows/R-CMD-check.yaml/badge.svg?branch=main)](https://github.com/RNCan/landisR.succession.pnet/actions/workflows/R-CMD-check.yaml)
+
 Source-derived R/C++ implementation of LANDIS-II v7 PnET-Succession 4.0.1. This is a release candidate, not a claim of complete LANDIS-II compatibility.
 
 ## Quick start
