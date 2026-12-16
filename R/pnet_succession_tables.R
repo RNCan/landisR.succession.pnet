@@ -35,12 +35,19 @@
   values <- vapply(as.list(x),function(z).pnet_tokens(z,"parameter"),character(1L))
   writeLines(paste(.pnet_tokens(names(x),"parameter names"),values,sep="\t"),file,useBytes=TRUE)
 }
+# HEAD74 is retained byte-for-byte for historical-sized maps. PNET32 is
+# a private, little-endian bridge, not a LANDIS-II GIS interchange format.
 .pnet_write_gis <- function(values,nr,nc,file) {
-  h <- raw(128L); h[1:6] <- charToRaw("HEAD74")
-  h[9:12] <- writeBin(1L,raw(),size=4L,endian="little")
+  values <- .pnet_int(values,0,.Machine$integer.max,"map code")
+  stopifnot(as.double(nr)*nc==length(values),nr>0,nc>0)
+  wide <- any(values>255L)
+  h <- raw(128L); h[1:6] <- charToRaw(if(wide) "PNET32" else "HEAD74")
+  h[9:12] <- writeBin(if(wide) 4L else 1L,raw(),size=4L,endian="little")
   h[17:20] <- writeBin(as.integer(nc),raw(),size=4L,endian="little")
   h[21:24] <- writeBin(as.integer(nr),raw(),size=4L,endian="little")
-  writeBin(c(h,as.raw(values)),file)
+  con <- base::file(file,"wb"); on.exit(close(con),add=TRUE)
+  writeBin(h,con)
+  if(wide) writeBin(values,con,size=4L,endian="little") else writeBin(as.raw(values),con)
 }
 .pnet_write_tables <- function(project,tables,seed,path) {
   if (!inherits(project,"landisR_landscape_project")) stop("Use landis_build_landscape() or landis_read().")
@@ -58,8 +65,8 @@
   if(yr+ca$duration>10000) stop("Calendar exceeds native scope.")
   eco <- .pnet_project_codes(project)
   codes <- suppressWarnings(as.numeric(eco))
-  codes <- .pnet_int(codes,0,255,"active ecoregion codes")
-  if(any(as.character(codes)!=eco)) stop("Active ecoregion labels must be canonical decimal map codes 0..255.")
+  codes <- .pnet_int(codes,0,.Machine$integer.max,"active ecoregion codes")
+  if(any(as.character(codes)!=eco)) stop("Active ecoregion labels must be canonical decimal map codes 0..2147483647.")
   if (0L %in% codes && any(!cells$active)) stop("Code zero is reserved for inactive cells when present.")
   ecodes <- sort(unique(codes)); labels <- as.character(ecodes)
   spcols <- c("species","longevity","maturity","shade_tolerance","fire_tolerance","effective_seed_distance",
@@ -71,6 +78,7 @@
   ps <- .pnet_input_table(tables$pnet_species,"species","pnet_species")
   if(anyDuplicated(ps$species)||!setequal(ps$species,sp$species))stop("PnET species catalogue mismatch.")
   pe <- .pnet_input_table(tables$pnet_ecoregions,c("ecoregion","SoilType"),"pnet_ecoregions")
+  if(is.numeric(pe$ecoregion)) pe$ecoregion <- as.character(.pnet_int(pe$ecoregion,0,.Machine$integer.max,"PnET ecoregion code"))
   if(anyDuplicated(pe$ecoregion)||!setequal(as.character(pe$ecoregion),labels)||any(tolower(names(pe))=="climatefilename"))stop("PnET ecoregion catalogue mismatch or supplied ClimateFileName.")
   soils <- .pnet_input_table(tables$soils,c("SoilType","Sand","clay","pctOM","densFactor"),"soils")
   if(anyDuplicated(soils$SoilType)||!all(pe$SoilType%in%soils$SoilType))stop("Soil catalogue mismatch.")
@@ -78,17 +86,19 @@
   if(!is.list(cl)||anyDuplicated(names(cl))||!setequal(names(cl),labels))stop("Climate must be a named list by ecoregion code.")
   cm <- .pnet_input_table(tables$community_map,c("cell_id","community_code"),"community_map",TRUE)
   cm$cell_id <- .pnet_int(cm$cell_id,1,nrow(cells),"community cell_id")
-  cm$community_code <- .pnet_int(cm$community_code,0,255,"community code")
+  cm$community_code <- .pnet_int(cm$community_code,0,.Machine$integer.max,"community code")
   if(anyDuplicated(cm$cell_id)||!setequal(cm$cell_id,g$ids))stop("Supply exactly one community code per active cell.")
   co <- .pnet_input_table(tables$communities,c("community_code","species","age"),"communities",TRUE)
-  co$community_code <- .pnet_int(co$community_code,0,255,"community code")
+  co$community_code <- .pnet_int(co$community_code,0,.Machine$integer.max,"community code")
   co$age <- .pnet_int(co$age,1,min(65535L,yr),"cohort age")
   if(!all(co$species%in%sp$species)||!all(co$community_code%in%cm$community_code)||anyDuplicated(co))stop("Unknown or duplicate initial cohort.")
   sc <- file.path(path,"scenario"); df <- file.path(path,"defaults");dir.create(sc);dir.create(df)
   file <- function(n)file.path(sc,n)
-  .pnet_write_kv(list(Duration=ca$duration,Species="species.txt",Ecoregions="ecoregions.txt",EcoregionsMap="ecoregions.gis",CellLength=ca$cell_length,RandomNumberSeed=seed),file("scenario.txt"))
+  eco_name <- if(any(codes>255L)) "ecoregions.pnet32" else "ecoregions.gis"
+  comm_name <- if(any(cm$community_code>255L)) "initial-communities.pnet32" else "initial-communities.gis"
+  .pnet_write_kv(list(Duration=ca$duration,Species="species.txt",Ecoregions="ecoregions.txt",EcoregionsMap=eco_name,CellLength=ca$cell_length,RandomNumberSeed=seed),file("scenario.txt"))
   su <- list(Timestep=ca$timestep,StartYear=yr,SeedingAlgorithm=mode,Latitude=lat,
-             InitialCommunities="initial-communities.txt",InitialCommunitiesMap="initial-communities.gis",
+             InitialCommunities="initial-communities.txt",InitialCommunitiesMap=comm_name,
              PnETGenericParameters="GenericPnETParameters.txt",PnETSpeciesParameters="PnETSpeciesParameters.txt",EcoregionParameters="EcoregionParameters.txt")
   if(!is.null(tables$cohort_bin_size))su$CohortBinSize <- .pnet_int(scalar(tables$cohort_bin_size),ca$timestep,65535,"cohort_bin_size")
   if(!is.null(tables$output_sites)) {
@@ -119,12 +129,14 @@
   eco_map <- integer(nrow(cells));eco_map[cells$active] <- codes
   comm_map <- integer(nrow(cells));comm_map[cm$cell_id] <- cm$community_code
   ix <- order(cells$row,cells$col)
-  .pnet_write_gis(eco_map[ix],g$nrow,g$ncol,file("ecoregions.gis"))
-  .pnet_write_gis(comm_map[ix],g$nrow,g$ncol,file("initial-communities.gis"))
-  lines <- unlist(lapply(sort(unique(cm$community_code)),function(k){
-    z <- co[co$community_code==k,,drop=FALSE]
-    c(paste("MapCode",k),if(nrow(z))paste(z$species,z$age))
-  }),use.names=FALSE)
+  .pnet_write_gis(eco_map[ix],g$nrow,g$ncol,file(eco_name))
+  .pnet_write_gis(comm_map[ix],g$nrow,g$ncol,file(comm_name))
+  # Build all rows in one ordered pass (no repeated scans by community).
+  keys <- sort(unique(cm$community_code))
+  headers <- paste("MapCode", keys)
+  codes_out <- c(keys,co$community_code)
+  lines <- c(headers,if(nrow(co)) paste(co$species,co$age) else character())
+  lines <- lines[order(codes_out,seq_along(codes_out),method="radix")]
   writeLines(lines,file("initial-communities.txt"))
   invisible(path)
 }

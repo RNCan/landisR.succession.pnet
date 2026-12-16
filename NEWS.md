@@ -1,3 +1,7 @@
+# 0.0.0.9053
+
+- Accept signed nonnegative 32-bit community and ecoregion map codes for R table construction; preserve HEAD74 for byte maps and use private PNET32 for wide maps. Linear/order-based community serialization.
+
 # 0.0.0.9052
 
 - Reuse projected cohort keys and avoid sorting the pre-event cohort table for receipts. Optional nested disturbance phase profiling.

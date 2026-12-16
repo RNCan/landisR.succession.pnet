@@ -19,7 +19,12 @@ pnet_succession_read <- function(scenario_directory, defaults_directory) {
 
 .pnet_project_codes <- function(project) {
   cells <- project$canonical$landscape$cells
-  if (!is.null(cells$ecoregion_map_code)) return(as.character(cells$ecoregion_map_code[cells$active]))
+  if (!is.null(cells$ecoregion_map_code)) {
+    z <- cells$ecoregion_map_code[cells$active]
+    if(is.numeric(z)&&all(is.finite(z)&z==trunc(z)&z>=0&z<=.Machine$integer.max))
+      return(as.character(as.integer(z)))
+    return(as.character(z))
+  }
   as.character(cells$ecoregion[cells$active])
 }
 

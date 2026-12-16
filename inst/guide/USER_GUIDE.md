@@ -1,6 +1,6 @@
 # PnET-Succession in LANDIS-R: user guide
 
-Version 0.0.0.9045 (v109 release candidate). The v108 Windows Core-only qualification passed; the historical evidence below also includes earlier engine versions. Real disturbances must be requalified and the final R checks completed before publication.
+ARCH09B candidate version 0.0.0.9053. Historical evidence below concerns earlier versions. The v108 Windows Core-only qualification passed; the historical evidence below also includes earlier engine versions. Real disturbances must be requalified and the final R checks completed before publication.
 
 ## Preferred standard API (v94 candidate)
 
@@ -111,3 +111,6 @@ See `api.csv` in this directory for every exported function, its category, help 
 ## Automatic storage and portable saves
 
 Normal use requires no `storage` or `checkpoint_directory` argument. The native session is reused when possible; immutable boundary files are authoritative for branching and error recovery. On Windows the default root is `%LOCALAPPDATA%/landisR_pnet/boundaries`; on other platforms it is the package user cache. Files accumulate and must not be removed while any run or ordinary RDS refers to them. An explicit portable save is a new directory containing all required native checkpoints and the R object. Move it as a whole; load only trusted bundles and use compatible packages. Do not delete the bundle while a loaded object refers to it. No automatic cleanup or disk-space ceiling is claimed.
+
+### R-defined wide map codes
+The table builder accepts nonnegative signed 32-bit community and active ecoregion codes (0..2147483647). Ecoregion zero remains reserved for inactive cells in a mixed active/inactive grid. The private PNET32 bridge is not a LANDIS-II file format. Historical HEAD74 GIS import remains byte-only. A large number of distinct communities may increase spinup cost.

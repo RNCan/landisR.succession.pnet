@@ -26,9 +26,10 @@ pnet_read_gis <- function(path) {
     readBin(header[seq.int(offset + 1L, offset + 4L)], what = integer(),
             n = 1L, size = 4L, endian = "little", signed = TRUE)
   }
+  if (!isTRUE(get_i32(8L)==1L)) stop("GIS HEAD74 byte width required.",call.=FALSE)
   ncol <- get_i32(16L)
   nrow <- get_i32(20L)
-  if (ncol < 1L || nrow < 1L || as.double(nrow) * ncol > .Machine$integer.max)
+  if (is.na(ncol) || is.na(nrow) || ncol < 1L || nrow < 1L || as.double(nrow) * ncol > .Machine$integer.max)
     stop("Dimensions GIS non valides : ", path, call. = FALSE)
   ncell <- as.integer(nrow * ncol)
   if (size != 128 + as.double(ncell)) {
@@ -43,7 +44,7 @@ pnet_read_gis <- function(path) {
 .pnet_map_matrix <- function(x, name) {
   if (is.matrix(x)) {
     if (!is.numeric(x) || anyNA(x) || any(!is.finite(x)) ||
-        any(x != floor(x)) || any(x < 0))
+        any(x != floor(x)) || any(x < 0 | x > .Machine$integer.max))
       stop(name, " : matrice de codes entiers >= 0 attendue.", call. = FALSE)
     return(matrix(as.integer(x), nrow = nrow(x), ncol = ncol(x),
                   dimnames = dimnames(x)))

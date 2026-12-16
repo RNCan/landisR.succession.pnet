@@ -1,7 +1,7 @@
 Package: landisR.succession.pnet
 Type: Package
 Title: PnET-Succession for LANDIS-R
-Version: 0.0.0.9052
+Version: 0.0.0.9053
 Authors@R: person("LANDIS-R", "Development", email="yan.boulanger@nrcan.gc.ca", role=c("aut","cre"))
 Description: Implements a source-derived C++ succession engine based on historical
     LANDIS-II PnET-Succession 4.0.1. Provides monthly physiological processes,

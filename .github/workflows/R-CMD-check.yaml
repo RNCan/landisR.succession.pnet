@@ -32,7 +32,7 @@ jobs:
         uses: actions/checkout@v5
         with:
           repository: RNCan/landisR
-          ref: 8f9bad988c2a086fc547c4dd76f44e8c149384f7
+          ref: 2c7e035f6065b6e439cb00c4f9482d6bcce389ee
           path: .github/ci-deps/core
           persist-credentials: false
       - uses: r-lib/actions/setup-pandoc@v2
@@ -79,16 +79,33 @@ jobs:
             status <- system2(r, c("CMD", "INSTALL", "--clean", shQuote(d)))
             if (status != 0L) stop("Installation failed: ", d)
           }
-          stopifnot(as.character(packageVersion("landisR")) == "0.1.0.9024")
+          stopifnot(as.character(packageVersion("landisR")) == "0.1.0.9025")
       - name: R CMD check
         shell: Rscript {0}
         run: |
           print(sessionInfo())
-          rcmdcheck::rcmdcheck(
+          result <- rcmdcheck::rcmdcheck(
             args = c("--no-manual"),
-            error_on = "warning",
+            error_on = "never",
             check_dir = file.path(Sys.getenv("RUNNER_TEMP"), "landis-check")
           )
+          # Preserve the qualified FP contraction setting. No other warning is accepted.
+          w <- result$warnings
+          if (length(result$errors)) stop("R CMD check reported errors.")
+          if (length(w)) {
+            lines <- trimws(strsplit(as.character(w), "\n", fixed = TRUE)[[1L]])
+            lines <- sub("^\\* ", "", lines)
+            lines <- lines[nzchar(lines)]
+            allowed <- c("checking compilation flags in Makevars",
+                         "checking compilation flags in Makevars ...",
+                         "checking compilation flags in Makevars ... WARNING",
+                         "Non-portable flags in variable 'PKG_CXXFLAGS':",
+                         "-ffp-contract=off")
+            if (length(w) != 1L || !all(lines %in% allowed) ||
+                !all(tail(allowed, 2L) %in% lines))
+              stop("R CMD check reported an unapproved warning.")
+            message("Accepted documented PnET FP-contraction warning; see check log.")
+          }
       - name: Archive check logs and test output
         if: always()
         uses: actions/upload-artifact@v6
